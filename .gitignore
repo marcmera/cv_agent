@@ -1,0 +1,9 @@
+.venv/
+venv/
+.env
+.env.*
+__pycache__/
+*.py[cod]
+data/cv_maestro.json
+.ipynb_checkpoints/
+.vscode/

@@ -1,0 +1,7 @@
+Metadata-Version: 2.4
+Name: cv-agent
+Version: 0.1.0
+Requires-Python: >=3.11
+Requires-Dist: pydantic
+Requires-Dist: anthropic
+Requires-Dist: python-dotenv
