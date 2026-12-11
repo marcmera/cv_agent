@@ -53,11 +53,11 @@ class Idioma(BaseModel):
 class CV(BaseModel):
     datos: DatosPersonales
     resumen: str | None = None
-    experiencia: list[Experiencia] = []
-    formacion: list[Formacion] = []
-    proyectos: list[Proyecto] = []
-    habilidades: list[Habilidad] = []
-    idiomas: list[Idioma] = []
+    experiencia: list[Experiencia] = Field(default_factory=list)
+    formacion: list[Formacion] = Field(default_factory=list)
+    proyectos: list[Proyecto] = Field(default_factory=list)
+    habilidades: list[Habilidad] = Field(default_factory=list)
+    idiomas: list[Idioma] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def ids_unicos(self):
@@ -74,7 +74,7 @@ class CV(BaseModel):
 
 # Oferta (lo que el modelo extrae del texto)
 class Oferta(BaseModel):
-    puesto: str
+    puesto: str | None = None
     empresa: str | None = None
     ubicacion: str | None = None
     fecha_publicacion: date | None = None
@@ -83,14 +83,14 @@ class Oferta(BaseModel):
     modalidad: str | None = None
     jornada: str | None = None
     horario: str | None = None
-    beneficios: list[str] = []
-    funciones: list[str] = []
-    requisitos_imprescindibles: list[str] = []
-    requisitos_deseables: list[str] = []
-    tecnologias: list[str] = []
+    beneficios: list[str] = Field(default_factory=list)
+    funciones: list[str] = Field(default_factory=list)
+    requisitos_imprescindibles: list[str] = Field(default_factory=list)
+    requisitos_deseables: list[str] = Field(default_factory=list)
+    tecnologias: list[str] = Field(default_factory=list)
     idiomas: str | None = None
     tono: Literal["formal", "cercano", "tecnico"] | None = None
-    palabras_clave: list[str] = []
+    palabras_clave: list[str] = Field(default_factory=list)
     url: str | None = None
 
     @field_validator("fecha_publicacion", mode="before")
@@ -113,10 +113,10 @@ class Oferta(BaseModel):
 # Partes del CV que se usan (solo ids, no texto)
 class Seleccion(BaseModel):
     perfil: Perfil
-    ids_experiencia: list[str] = [] # en el orden en que denen aparecer
-    ids_formacion: list[str] = [] # en el orden en que deben aparecer
-    ids_proyectos: list[str] = []
-    habilidades_destacadas: list[str] = [] # nombres de habilidades del cv
+    ids_experiencia: list[str] = Field(default_factory=list) # en el orden en que denen aparecer
+    ids_formacion: list[str] = Field(default_factory=list) # en el orden en que deben aparecer
+    ids_proyectos: list[str] = Field(default_factory=list)
+    habilidades_destacadas: list[str] = Field(default_factory=list) # nombres de habilidades del cv
 
 # Comprobación contra invenciones
 # Lanza ValueError si la selección contiene algo que no existe en el CV maestro
