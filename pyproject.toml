@@ -2,7 +2,12 @@
 name = 'cv-agent'
 version = '0.1.0'
 requires-python = '>=3.11'
-dependencies = ['pydantic', 'anthropic', 'python-dotenv']
+dependencies = [
+    'pydantic',
+    'anthropic',
+    "google-genai",
+    'python-dotenv'
+    ]
 
 [build-system]
 requires = ["setuptools"]
