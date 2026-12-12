@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -142,3 +143,122 @@ def comprobar_seleccion(seleccion: Seleccion, cv: CV) -> None:
 
     if problemas:
         raise ValueError('Selección no válida: ' + '; '.join(problemas))
+
+# ----------------------------------- 
+# REDACCIÓN: textos que escribe el modelo (los hechos los pone el código)
+# -----------------------------------
+
+class LogrosExperiencia(BaseModel):
+    id: str
+    logros: list[str] = []
+
+
+class DescripcionProyecto(BaseModel):
+    id: str
+    descripcion: str
+
+
+class Redaccion(BaseModel):
+    resumen: str
+    experiencia: list[LogrosExperiencia] = []
+    proyectos: list[DescripcionProyecto] = []
+
+
+# ----------------------------------- 
+# COMPROBACIÓN DE LA REDACCIÓN: red de seguridad contra invenciones
+# -----------------------------------
+
+MAX_LOGROS_POR_EXPERIENCIA = 4
+
+# Todos los números que aparecen en un texto (por ejemplo '3.500', '40', '2023')
+def numeros(texto: str) -> set[str]:
+    return set(re.findall(r"\d+(?:[.,]\d+)?", texto))
+
+# True si `palabra` aparece en `texto` como palabra completa, sin distinguir mayúsculas
+def _contiene(texto: str, palabra: str) -> bool:
+    patron = rf"(?<!\w){re.escape(palabra.lower())}(?!\w)"
+    return re.search(patron, texto.lower()) is not None
+
+# Compara un texto nuevo con los datos originales de los que debe salir
+def _problemas_texto(etiqueta: str, base: str, nuevo: str, tecnologias_oferta: list[str]) -> list[str]:
+    problemas = []
+
+    inventados = numeros(nuevo) - numeros(base)
+    if inventados:
+        problemas.append(f"{etiqueta}: cifras que no están en los datos {sorted(inventados)}")
+
+    for tecnologia in tecnologias_oferta:
+        if _contiene(nuevo, tecnologia) and not _contiene(base, tecnologia):
+            problemas.append(
+                f"{etiqueta}: menciona '{tecnologia}', que no figura en los datos de ese elemento"
+            )
+    return problemas
+
+    # Lanza ValueError si la redacción contiene algo que no está en el CV maestro
+def comprobar_redaccion(redaccion: Redaccion, cv: CV, seleccion: Seleccion, oferta: Oferta) -> None:
+    problemas = []
+    tecnologias_oferta = [t for t in oferta.tecnologias if t.strip()]
+
+    exp_cv = {e.id: e for e in cv.experiencia}
+    pro_cv = {p.id: p for p in cv.proyectos}
+    for_cv = {f.id: f for f in cv.formacion}
+
+    # 1. Ids: mismos elementos y mismo orden que en la selección
+    ids_exp = [e.id for e in redaccion.experiencia]
+    if ids_exp != seleccion.ids_experiencia:
+        problemas.append(
+            f"los ids de experiencia {ids_exp} deben ser exactamente {seleccion.ids_experiencia}, en ese orden"
+        )
+    ids_pro = [p.id for p in redaccion.proyectos]
+    if ids_pro != seleccion.ids_proyectos:
+        problemas.append(
+            f"los ids de proyectos {ids_pro} deben ser exactamente {seleccion.ids_proyectos}, en ese orden"
+        )
+
+    # 2. Experiencias: cifras, tecnologías y límites
+    for item in redaccion.experiencia:
+        original = exp_cv.get(item.id)
+        if original is None:
+            continue    # el id inexistente ya se ha señalado arriba
+        if len(item.logros) > MAX_LOGROS_POR_EXPERIENCIA:
+            problemas.append(
+                f"{item.id}: {len(item.logros)} logros, el máximo es {MAX_LOGROS_POR_EXPERIENCIA}"
+            )
+        if not original.logros and item.logros:
+            problemas.append(f"{item.id}: no tiene logros en los datos, debe quedar vacío")
+        problemas += _problemas_texto(
+            item.id, " ".join(original.logros), " ".join(item.logros), tecnologias_oferta
+        )
+
+    # 3. Proyectos: cifras y tecnologías
+    for item in redaccion.proyectos:
+        original = pro_cv.get(item.id)
+        if original is None:
+            continue
+        base = f"{original.descripcion} {' '.join(original.tecnologias)}"
+        problemas += _problemas_texto(item.id, base, item.descripcion, tecnologias_oferta)
+
+    # 4. Resumen: no vacío, sin cifras y sin tecnologías ajenas al CV seleccionado
+    if not redaccion.resumen.strip():
+        problemas.append("el resumen está vacío")
+    if re.search(r"\d", redaccion.resumen):
+        problemas.append("el resumen contiene cifras y no debe tenerlas")
+
+    base_resumen = " ".join(
+        [
+            *(" ".join(exp_cv[i].logros) for i in seleccion.ids_experiencia if i in exp_cv),
+            *(
+                f"{pro_cv[i].descripcion} {' '.join(pro_cv[i].tecnologias)}"
+                for i in seleccion.ids_proyectos
+                if i in pro_cv
+            ),
+            *(f"{for_cv[i].titulo} {for_cv[i].centro}" for i in seleccion.ids_formacion if i in for_cv),
+            *seleccion.habilidades_destacadas,
+        ]
+    )
+    for tecnologia in tecnologias_oferta:
+        if _contiene(redaccion.resumen, tecnologia) and not _contiene(base_resumen, tecnologia):
+            problemas.append(f"resumen: menciona '{tecnologia}', que no figura en los datos seleccionados")
+
+    if problemas:
+        raise ValueError("Redacción no válida: " + "; ".join(problemas))
