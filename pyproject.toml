@@ -14,3 +14,10 @@ dependencies = [
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "llm: usa el modelo real (consume tokens); requiere RUN_LLM_TESTS=1",
+    "pdf: genera PDF con Playwright/Chromium",
+]
