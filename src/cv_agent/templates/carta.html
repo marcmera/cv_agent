@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Carta de presentación {{ datos.nombre }}</title>
+<style>
+  @page { size: A4; margin: 25mm 25mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Calibri, Arial, sans-serif;
+    font-size: 11pt; line-height: 1.5; color: #1f2933; margin: 0;
+  }
+  .remitente { margin-bottom: 18pt; }
+  .remitente .nombre { font-size: 13pt; font-weight: 600; color: #102a43; }
+  .remitente .contacto { color: #52606d; font-size: 10pt; }
+  .fecha { text-align: right; margin-bottom: 18pt; color: #52606d; }
+  p { margin: 0 0 10pt 0; text-align: justify; white-space: pre-line; }
+</style>
+</head>
+<body>
+
+<div class="remitente">
+  <div class="nombre">{{ datos.nombre }}</div>
+  <div class="contacto">{{ contacto | join(" · ") }}</div>
+</div>
+
+<div class="fecha">{{ lugar_fecha }}</div>
+
+{% for bloque in bloques %}
+<p>{{ bloque }}</p>
+{% endfor %}
+
+</body>
+</html>

@@ -6,7 +6,9 @@ dependencies = [
     'pydantic',
     'anthropic',
     "google-genai",
-    'python-dotenv'
+    'python-dotenv', 
+    "jinja2", 
+    "playwright"
     ]
 
 [build-system]

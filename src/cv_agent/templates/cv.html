@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>CV {{ datos.nombre }}</title>
+<style>
+  @page { size: A4; margin: 14mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Calibri, Arial, sans-serif;
+    font-size: 10pt; line-height: 1.4; color: #1f2933; margin: 0;
+  }
+  h1 { font-size: 22pt; margin: 0 0 2pt 0; letter-spacing: 0.3pt; color: #102a43; }
+  .contacto { color: #52606d; font-size: 9.5pt; margin-bottom: 8pt; }
+  h2 {
+    font-size: 10.5pt; text-transform: uppercase; letter-spacing: 1pt; color: #102a43;
+    border-bottom: 1px solid #bcccdc; padding-bottom: 2pt; margin: 12pt 0 6pt 0;
+  }
+  .resumen { margin: 0 0 4pt 0; }
+  .item { margin-bottom: 7pt; break-inside: avoid; }
+  .item-cab { display: flex; justify-content: space-between; gap: 12pt; }
+  .titulo { font-weight: 600; }
+  .periodo { color: #52606d; white-space: nowrap; font-size: 9.5pt; }
+  .sub { color: #52606d; }
+  .desc { margin: 2pt 0 0 0; }
+  ul { margin: 3pt 0 0 0; padding-left: 14pt; }
+  li { margin-bottom: 1.5pt; }
+</style>
+</head>
+<body>
+
+<h1>{{ datos.nombre }}</h1>
+<div class="contacto">{{ contacto | join(" · ") }}</div>
+
+{% if resumen %}
+<p class="resumen">{{ resumen }}</p>
+{% endif %}
+
+{% if experiencia %}
+<h2>Experiencia</h2>
+{% for e in experiencia %}
+<div class="item">
+  <div class="item-cab">
+    <span class="titulo">{{ e.puesto }}</span>
+    <span class="periodo">{{ e.periodo }}</span>
+  </div>
+  <div class="sub">{{ e.empresa }}</div>
+  {% if e.logros %}
+  <ul>{% for logro in e.logros %}<li>{{ logro }}</li>{% endfor %}</ul>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{% if proyectos %}
+<h2>Proyectos</h2>
+{% for p in proyectos %}
+<div class="item">
+  <div class="item-cab">
+    <span class="titulo">{{ p.nombre }}</span>
+    {% if p.url %}<span class="periodo">{{ p.url }}</span>{% endif %}
+  </div>
+  <p class="desc">{{ p.descripcion }}</p>
+  {% if p.tecnologias %}<div class="sub">Tecnologías: {{ p.tecnologias | join(", ") }}</div>{% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{% if formacion %}
+<h2>Formación</h2>
+{% for f in formacion %}
+<div class="item">
+  <div class="item-cab">
+    <span class="titulo">{{ f.titulo }}</span>
+    <span class="periodo">{{ f.periodo }}</span>
+  </div>
+  <div class="sub">{{ f.centro }}</div>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if habilidades %}
+<h2>Habilidades</h2>
+<p class="desc">{{ habilidades | join(" · ") }}</p>
+{% endif %}
+
+{% if idiomas %}
+<h2>Idiomas</h2>
+<p class="desc">{{ idiomas | join(" · ") }}</p>
+{% endif %}
+
+</body>
+</html>

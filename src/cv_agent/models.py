@@ -194,7 +194,7 @@ def _problemas_texto(etiqueta: str, base: str, nuevo: str, tecnologias_oferta: l
             )
     return problemas
 
-    # Lanza ValueError si la redacción contiene algo que no está en el CV maestro
+# Lanza ValueError si la redacción contiene algo que no está en el CV maestro
 def comprobar_redaccion(redaccion: Redaccion, cv: CV, seleccion: Seleccion, oferta: Oferta) -> None:
     problemas = []
     tecnologias_oferta = [t for t in oferta.tecnologias if t.strip()]
@@ -262,3 +262,96 @@ def comprobar_redaccion(redaccion: Redaccion, cv: CV, seleccion: Seleccion, ofer
 
     if problemas:
         raise ValueError("Redacción no válida: " + "; ".join(problemas))
+
+# ----------------------------------- 
+# CARTA DE PRESENTACIÓN
+# -----------------------------------
+
+MIN_PALABRAS_CARTA = 90
+MAX_PALABRAS_CARTA = 330
+DESPEDIDAS = r"(?i)\b(atentamente|cordialmente|un saludo|saludos cordiales|reciban un cordial)\b"
+SALUDOS = ("estimad", "hola", "buenos", "buenas", "apreciad", "distinguid")
+FRASES_PROHIBIDAS = (
+    r"(?i)(aunque la oferta|si bien la oferta|a pesar de que la oferta|no cuento con|"
+    r"no tengo experiencia|carezco de|transferibles|señores)"
+)
+
+
+class Carta(BaseModel):
+    parrafos: list[str]
+
+# Texto del que la carta puede sacar hechos: lo seleccionado del CV y el puesto/empresa de la oferta
+def _texto_base_carta(cv: CV, seleccion: Seleccion, oferta: Oferta) -> str:
+    exp_cv = {e.id: e for e in cv.experiencia}
+    pro_cv = {p.id: p for p in cv.proyectos}
+    for_cv = {f.id: f for f in cv.formacion}
+    return " ".join(
+        [
+            *(
+                f"{exp_cv[i].puesto} {exp_cv[i].empresa} {exp_cv[i].fecha_inicio} "
+                f"{exp_cv[i].fecha_fin or ''} {' '.join(exp_cv[i].logros)}"
+                for i in seleccion.ids_experiencia
+                if i in exp_cv
+            ),
+            *(
+                f"{pro_cv[i].nombre} {pro_cv[i].descripcion} {' '.join(pro_cv[i].tecnologias)}"
+                for i in seleccion.ids_proyectos
+                if i in pro_cv
+            ),
+            *(
+                f"{for_cv[i].titulo} {for_cv[i].centro} {for_cv[i].fecha_inicio} {for_cv[i].fecha_fin or ''}"
+                for i in seleccion.ids_formacion
+                if i in for_cv
+            ),
+            *seleccion.habilidades_destacadas,
+            oferta.puesto,
+            oferta.empresa or "",
+        ]
+    )
+
+# Lanza ValueError si la carta contiene algo que no está en el CV o rompe el formato
+def comprobar_carta(carta: Carta, cv: CV, seleccion: Seleccion, oferta: Oferta) -> None:
+    problemas = []
+    parrafos = [p.strip() for p in carta.parrafos]
+    texto = " ".join(parrafos)
+    tecnologias_oferta = [t for t in oferta.tecnologias if t.strip()]
+
+    # 1. Estructura
+    if not 3 <= len(parrafos) <= 4:
+        problemas.append(f"tiene {len(parrafos)} párrafos, debe tener 3 (o 4 como máximo)")
+    if any(not p for p in parrafos):
+        problemas.append("hay párrafos vacíos")
+
+    # 2. Longitud
+    palabras = len(texto.split())
+    if not MIN_PALABRAS_CARTA <= palabras <= MAX_PALABRAS_CARTA:
+        problemas.append(
+            f"longitud de {palabras} palabras, debe estar entre 150 y 280 "
+            "(o menos si los datos no dan para más, pero nunca menos de 100)"
+        )
+
+    # 3. Marcadores sin rellenar
+    if re.search(r"[\[\]]", texto):
+        problemas.append("contiene marcadores entre corchetes; no uses [Empresa] ni similares")
+
+    # 4. Saludo y despedida: los añade el programa
+    if parrafos and parrafos[0].lower().startswith(SALUDOS):
+        problemas.append("el primer párrafo empieza con un saludo; el saludo lo añade el programa")
+    if parrafos and re.search(DESPEDIDAS, parrafos[-1]):
+        problemas.append("el último párrafo incluye una despedida; la añade el programa")
+
+    # 5. Carencias, disculpas y expresiones prohibidas
+    if re.search(FRASES_PROHIBIDAS, texto):
+        problemas.append(
+            "menciona carencias o usa expresiones prohibidas ('aunque la oferta...', "
+            "'no cuento con', 'transferibles', 'señores'); céntrate solo en lo que sí aporta "
+            "y usa 'su equipo' o 'su empresa'"
+        )
+
+    # 6. Cifras y tecnologías que no estén en los datos
+    problemas += _problemas_texto(
+        "carta", _texto_base_carta(cv, seleccion, oferta), texto, tecnologias_oferta
+    )
+
+    if problemas:
+        raise ValueError("Carta no válida: " + "; ".join(problemas))

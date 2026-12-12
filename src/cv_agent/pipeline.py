@@ -6,12 +6,15 @@ from pathlib import Path
 from google.genai.errors import ServerError
 from pydantic import ValidationError
 
+from cv_agent.render import generar_documentos
 from cv_agent.llm import llamar_modelo
 from cv_agent.models import (
     CV,
+    Carta,
     Oferta,
     Redaccion,
     Seleccion,
+    comprobar_carta,
     comprobar_redaccion,
     comprobar_seleccion,
 )
@@ -170,9 +173,9 @@ def seleccionar(cv: CV, oferta: Oferta, intentos: int = 3) -> Seleccion:
         max_tokens=1500,
     )
 
-# ---------------------------------------------------------------------
+# -----------------------------------
 # REDACTAR EL CV ADAPTADO
-# ---------------------------------------------------------------------
+# -----------------------------------
 
 # JSON con solo los elementos elegidos, en el orden de la selección
 def cv_seleccionado_para_modelo(cv: CV, seleccion: Seleccion) -> str:
@@ -227,3 +230,111 @@ def redactar_cv(
         intentos=intentos,
         max_tokens=2500,
     )
+
+# -----------------------------------
+# CARTA DE PRESENTACIÓN
+# -----------------------------------
+
+# Bloque <ejemplos> para el prompt; vacío si no hay ejemplos
+def bloque_ejemplos(ejemplos: list[str] | None) -> str:
+    if not ejemplos:
+        return ""
+    cuerpo = "\n".join(f"<ejemplo>\n{e}\n</ejemplo>" for e in ejemplos)
+    return f"\n\n<ejemplos>\n{cuerpo}\n</ejemplos>"
+
+# Devuelve (sistema, usuario) para redactar la carta
+def montar_mensajes_carta(
+    cv: CV,
+    oferta: Oferta,
+    seleccion: Seleccion,
+    ejemplos: list[str] | None = None,
+) -> tuple[str, str]:
+    esquema = json.dumps(Carta.model_json_schema(), ensure_ascii=False)
+    sistema = cargar_prompt("redactar_carta").replace("{esquema}", esquema)
+    usuario = (
+        f"<cv_seleccionado>\n{cv_seleccionado_para_modelo(cv, seleccion)}\n</cv_seleccionado>\n\n"
+        f"<oferta>\n{oferta_para_modelo(oferta)}\n</oferta>"
+        f"{bloque_ejemplos(ejemplos)}"
+    )
+    return sistema, usuario
+
+# Redacta el cuerpo de la carta (solo párrafos) sin inventar datos
+def redactar_carta(
+    cv: CV,
+    oferta: Oferta,
+    seleccion: Seleccion,
+    ejemplos: list[str] | None = None,
+    intentos: int = 3,
+) -> Carta:
+    sistema, usuario = montar_mensajes_carta(cv, oferta, seleccion, ejemplos)
+    return llamar_y_validar(
+        sistema,
+        usuario,
+        Carta,
+        comprobacion=lambda carta: comprobar_carta(carta, cv, seleccion, oferta),
+        intentos=intentos,
+        max_tokens=1500,
+    )
+
+# Carta final: saludo y firma los pone el código, los párrafos el modelo
+def ensamblar_carta(cv: CV, oferta: Oferta, carta: Carta) -> str:
+    saludo = (
+        f"Estimado equipo de selección de {oferta.empresa}:"
+        if oferta.empresa
+        else "Estimado equipo de selección:"
+    )
+    cuerpo = "\n\n".join(" ".join(p.split()) for p in carta.parrafos)
+    return f"{saludo}\n\n{cuerpo}\n\nAtentamente,\n{cv.datos.nombre}"
+
+# -----------------------------------
+# CANDIDATURA COMPLETA (de la oferta a los PDF)
+# -----------------------------------
+
+# Flujo completo: analiza la oferta, selecciona, redacta CV y carta y genera los PDF
+def generar_candidatura(
+    texto_oferta: str,
+    url: str | None = None,
+    ejemplos: list[str] | None = None,
+) -> Path:
+    cv = cargar_cv()
+    oferta = analizar_oferta(texto_oferta, url=url)
+    seleccion = seleccionar(cv, oferta)
+    redaccion = redactar_cv(cv, oferta, seleccion)
+    carta = redactar_carta(cv, oferta, seleccion, ejemplos)
+    texto_carta = ensamblar_carta(cv, oferta, carta)
+    carpeta = generar_documentos(cv, oferta, seleccion, redaccion, carta, texto_carta)
+    print(f"Documentos generados en: {carpeta}")
+    return carpeta
+
+# Avisa de lo que hará que el CV salga pobre por falta de datos en cv_maestro.json
+def avisar_datos_escasos(cv: CV, seleccion: Seleccion) -> None:
+    avisos = []
+    if not cv.datos.email:
+        avisos.append("falta el email en 'datos'")
+    exp_cv = {e.id: e for e in cv.experiencia}
+    for i in seleccion.ids_experiencia:
+        if i in exp_cv and not exp_cv[i].logros:
+            avisos.append(f"la experiencia '{exp_cv[i].puesto}' ({i}) no tiene logros")
+    if not seleccion.habilidades_destacadas:
+        avisos.append("no hay habilidades seleccionadas (¿faltan en el CV maestro?)")
+    if not seleccion.ids_proyectos and not cv.proyectos:
+        avisos.append("el CV maestro no tiene proyectos")
+    for aviso in avisos:
+        print(f"AVISO: {aviso}")
+
+# Flujo completo: analiza la oferta, selecciona, redacta CV y carta y genera los PDF
+def generar_candidatura(
+    texto_oferta: str,
+    url: str | None = None,
+    ejemplos: list[str] | None = None,
+) -> Path:
+    cv = cargar_cv()
+    oferta = analizar_oferta(texto_oferta, url=url)
+    seleccion = seleccionar(cv, oferta)
+    avisar_datos_escasos(cv, seleccion)
+    redaccion = redactar_cv(cv, oferta, seleccion)
+    carta = redactar_carta(cv, oferta, seleccion, ejemplos)
+    texto_carta = ensamblar_carta(cv, oferta, carta)
+    carpeta = generar_documentos(cv, oferta, seleccion, redaccion, carta, texto_carta)
+    print(f"Documentos generados en: {carpeta}")
+    return carpeta
